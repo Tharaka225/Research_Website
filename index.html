@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ML-Driven Trojan Attack Detection</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #04060f;
+    --surface: #080d1c;
+    --surface2: #0d1530;
+    --border: #1a2545;
+    --accent: #00d4ff;
+    --accent2: #ff3e6c;
+    --accent3: #7b5ea7;
+    --text: #c8d8f0;
+    --text-dim: #6a7fa8;
+    --text-bright: #e8f2ff;
+    --mono: 'Share Tech Mono', monospace;
+    --head: 'Syne', sans-serif;
+    --body: 'DM Sans', sans-serif;
+    --glow: 0 0 30px rgba(0,212,255,0.18);
+    --glow2: 0 0 30px rgba(255,62,108,0.15);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--body);
+    font-size: 15px;
+    line-height: 1.7;
+    min-height: 100vh;
+  }
+
+  /* ── NOISE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 9999; opacity: 0.6;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+    background: rgba(4,6,15,0.85);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex; align-items: center; gap: 0;
+    height: 56px;
+  }
+  .nav-logo {
+    font-family: var(--mono);
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-right: auto;
+    white-space: nowrap;
+  }
+  .nav-logo span { color: var(--accent2); }
+  .nav-links {
+    display: flex; align-items: center; gap: 0;
+    list-style: none;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav-links li a {
+    display: block;
+    padding: 0 0.85rem;
+    height: 56px; line-height: 56px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    transition: color 0.2s, border-color 0.2s;
+    white-space: nowrap;
+  }
+  .nav-links li a:hover,
+  .nav-links li a.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* ── SECTIONS ── */
+  section {
+    display: none;
+    min-height: 100vh;
+    padding: 100px 2rem 60px;
+    max-width: 1100px;
+    margin: 0 auto;
+    animation: fadeUp 0.5s ease;
+  }
+  section.active { display: block; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(22px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── HEADINGS ── */
+  h1, h2, h3, h4 { font-family: var(--head); color: var(--text-bright); }
+  h1 { font-size: clamp(2rem, 5vw, 3.8rem); font-weight: 800; line-height: 1.1; }
+  h2 { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 700; margin-bottom: 1.2rem; }
+  h3 { font-size: 1.15rem; font-weight: 700; margin-bottom: 0.5rem; }
+  h4 { font-size: 0.95rem; font-weight: 600; color: var(--accent); margin-bottom: 0.4rem; font-family: var(--mono); letter-spacing: 0.06em; }
+
+  p { margin-bottom: 1rem; color: var(--text); }
+
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ── PILL / BADGE ── */
+  .badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 2px;
+    background: rgba(0,212,255,0.08);
+    border: 1px solid rgba(0,212,255,0.25);
+    color: var(--accent);
+    margin-right: 6px; margin-bottom: 6px;
+  }
+  .badge.red { background: rgba(255,62,108,0.08); border-color: rgba(255,62,108,0.25); color: var(--accent2); }
+  .badge.purple { background: rgba(123,94,167,0.12); border-color: rgba(123,94,167,0.3); color: #a98fd6; }
+
+  /* ── DIVIDER ── */
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, var(--accent) 0%, transparent 100%);
+    margin: 2rem 0;
+    opacity: 0.3;
+  }
+
+  /* ── CARD ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.6rem;
+    margin-bottom: 1.2rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .card:hover { border-color: var(--accent); box-shadow: var(--glow); }
+  .card.red:hover { border-color: var(--accent2); box-shadow: var(--glow2); }
+
+  /* ── COMPONENT GRID ── */
+  .comp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1rem;
+    margin-top: 1.5rem;
+  }
+  .comp-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.4rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
+  }
+  .comp-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  }
+  .comp-card.c1::before { background: linear-gradient(90deg, var(--accent), transparent); }
+  .comp-card.c2::before { background: linear-gradient(90deg, #00ff9d, transparent); }
+  .comp-card.c3::before { background: linear-gradient(90deg, var(--accent3), transparent); }
+  .comp-card.c4::before { background: linear-gradient(90deg, var(--accent2), transparent); }
+  .comp-card:hover { border-color: #2a3a60; transform: translateY(-3px); box-shadow: 0 8px 30px rgba(0,0,0,0.4); }
+  .comp-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+    margin-bottom: 0.4rem;
+  }
+  .comp-title { font-family: var(--head); font-weight: 700; font-size: 0.95rem; color: var(--text-bright); margin-bottom: 0.6rem; }
+  .comp-desc { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+
+  /* ── TERMINAL BLOCK ── */
+  .terminal {
+    background: #020408;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.2rem 1.4rem;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #6aff9e;
+    line-height: 1.8;
+    margin: 1rem 0;
+    overflow-x: auto;
+  }
+  .terminal .prompt { color: var(--accent); }
+  .terminal .comment { color: var(--text-dim); }
+  .terminal .string { color: #ffb347; }
+
+  /* ── PIPELINE ── */
+  .pipeline {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    margin: 2rem 0;
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+  }
+  .pipe-step {
+    flex: 1;
+    min-width: 130px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1rem 0.8rem;
+    text-align: center;
+    font-size: 12px;
+    position: relative;
+  }
+  .pipe-step:not(:last-child)::after {
+    content: '→';
+    position: absolute;
+    right: -12px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--accent);
+    font-size: 14px;
+    z-index: 2;
+    background: var(--bg);
+    padding: 0 2px;
+  }
+  .pipe-step:first-child { border-radius: 6px 0 0 6px; }
+  .pipe-step:last-child  { border-radius: 0 6px 6px 0; }
+  .pipe-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 4px; }
+  .pipe-name  { font-weight: 600; color: var(--text-bright); font-size: 12px; }
+
+  /* ── REFERENCE LIST ── */
+  .ref-item {
+    display: flex; gap: 1rem;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    align-items: flex-start;
+  }
+  .ref-num {
+    font-family: var(--mono);
+    color: var(--accent);
+    font-size: 11px;
+    min-width: 28px;
+    padding-top: 2px;
+  }
+  .ref-text { color: var(--text-dim); line-height: 1.6; }
+  .ref-text em { color: var(--text); font-style: italic; }
+
+  /* ── TEAM CARD ── */
+  .team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+  .team-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.4rem 1.2rem;
+    text-align: center;
+    transition: border-color 0.2s;
+  }
+  .team-card:hover { border-color: var(--accent); }
+  .avatar {
+    width: 54px; height: 54px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent3), var(--accent));
+    margin: 0 auto 0.8rem;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--head);
+    font-weight: 800;
+    font-size: 1.2rem;
+    color: var(--bg);
+  }
+  .team-name { font-weight: 600; color: var(--text-bright); font-size: 0.9rem; }
+  .team-role { font-family: var(--mono); font-size: 10px; color: var(--text-dim); margin-top: 4px; letter-spacing: 0.06em; }
+
+  /* ── CONTACT ── */
+  .contact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+  .contact-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.4rem;
+    display: flex; flex-direction: column; gap: 0.4rem;
+  }
+  .contact-icon { font-size: 1.4rem; }
+  .contact-label { font-family: var(--mono); font-size: 10px; color: var(--text-dim); letter-spacing: 0.08em; }
+  .contact-val { color: var(--accent); font-size: 13px; }
+
+  /* ── HOME HERO ── */
+  .hero {
+    min-height: calc(100vh - 56px);
+    display: flex; flex-direction: column; justify-content: center;
+    padding: 80px 0 40px;
+  }
+  .hero-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 1.2rem;
+    display: flex; align-items: center; gap: 0.6rem;
+  }
+  .hero-tag::before {
+    content: '';
+    display: inline-block;
+    width: 24px; height: 1px;
+    background: var(--accent);
+  }
+  .hero h1 { margin-bottom: 1.2rem; }
+  .hero h1 .hl { color: var(--accent); }
+  .hero h1 .hl2 { color: var(--accent2); }
+  .hero-sub {
+    font-size: 1rem;
+    color: var(--text-dim);
+    max-width: 640px;
+    margin-bottom: 2rem;
+    font-weight: 300;
+    line-height: 1.8;
+  }
+  .hero-stats {
+    display: flex; flex-wrap: wrap; gap: 2rem;
+    margin-bottom: 2.5rem;
+  }
+  .stat-box { }
+  .stat-num { font-family: var(--head); font-size: 2rem; font-weight: 800; color: var(--accent); line-height: 1; }
+  .stat-label { font-family: var(--mono); font-size: 10px; color: var(--text-dim); letter-spacing: 0.08em; }
+  .hero-ctas { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .btn {
+    display: inline-block;
+    padding: 0.65rem 1.5rem;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: none;
+    text-decoration: none;
+  }
+  .btn-primary { background: var(--accent); color: var(--bg); }
+  .btn-primary:hover { background: #33dbff; box-shadow: 0 0 20px rgba(0,212,255,0.4); text-decoration: none; }
+  .btn-outline { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .btn-outline:hover { background: rgba(0,212,255,0.08); text-decoration: none; }
+
+  /* ── GRID BACKGROUND LINES ── */
+  .section-home {
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+
+  /* ── INFO BOX ── */
+  .infobox {
+    background: rgba(0,212,255,0.04);
+    border-left: 3px solid var(--accent);
+    padding: 1rem 1.2rem;
+    border-radius: 0 6px 6px 0;
+    margin: 1rem 0;
+    font-size: 14px;
+  }
+  .infobox.red { background: rgba(255,62,108,0.04); border-color: var(--accent2); }
+  .infobox.purple { background: rgba(123,94,167,0.06); border-color: var(--accent3); }
+
+  /* ── TABLE ── */
+  table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 13px; }
+  thead th { background: var(--surface2); color: var(--accent); font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; padding: 0.7rem 1rem; text-align: left; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); color: var(--text); }
+  tbody tr:hover td { background: rgba(255,255,255,0.02); }
+
+  /* ── SECTION LABEL ── */
+  .sec-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+    display: flex; align-items: center; gap: 0.6rem;
+  }
+  .sec-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* ── GITHUB ── */
+  .github-hero {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 4rem 0;
+  }
+  .github-icon { font-size: 4rem; margin-bottom: 1rem; }
+  .repo-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.8rem 2rem;
+    max-width: 500px;
+    margin: 2rem auto;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .repo-card:hover { border-color: var(--accent); box-shadow: var(--glow); }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  @media(max-width: 640px) {
+    nav { padding: 0 1rem; }
+    section { padding: 80px 1rem 50px; }
+    .pipeline { gap: 0; }
+    .pipe-step { min-width: 110px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══════════ NAV ══════════ -->
+<nav>
+  <div class="nav-logo">TROJAN<span>DETECT</span> / ML Research</div>
+  <ul class="nav-links" id="navLinks">
+    <li><a href="#" onclick="show('home')" class="active" id="tab-home">Home</a></li>
+    <li><a href="#" onclick="show('abstract')" id="tab-abstract">Abstract</a></li>
+    <li><a href="#" onclick="show('methodology')" id="tab-methodology">Methodology</a></li>
+    <li><a href="#" onclick="show('implementation')" id="tab-implementation">Implementation</a></li>
+    <li><a href="#" onclick="show('documentation')" id="tab-documentation">Documentation</a></li>
+    <li><a href="#" onclick="show('references')" id="tab-references">References</a></li>
+    <li><a href="#" onclick="show('contact')" id="tab-contact">Contact</a></li>
+  </ul>
+</nav>
+
+<!-- ══════════ HOME ══════════ -->
+<section id="home" class="active section-home">
+  <div class="hero">
+    <div class="hero-tag">Final Year Research Project · 2024/2025</div>
+    <h1>ML-Driven <span class="hl">Trojan Attack</span><br/>Detection &amp; <span class="hl2">Behaviour</span><br/>Analysis System</h1>
+    <p class="hero-sub">A multi-component adversarial analysis framework that combines white-box gradient probing, black-box boundary attacks, 22-dimensional feature profiling, and Isolation Forest anomaly detection to identify Trojan-infected neural networks — without modifying the target model.</p>
+
+    <div class="hero-stats">
+      <div class="stat-box"><div class="stat-num">4</div><div class="stat-label">Components</div></div>
+      <div class="stat-box"><div class="stat-num">22</div><div class="stat-label">Feature Dimensions</div></div>
+      <div class="stat-box"><div class="stat-num">2</div><div class="stat-label">Attack Strategies</div></div>
+      <div class="stat-box"><div class="stat-num">CIFAR‑10</div><div class="stat-label">Dataset</div></div>
+    </div>
+
+    <div class="hero-ctas">
+      <a class="btn btn-primary" href="#" onclick="show('methodology')">Explore Methodology</a>
+      <a class="btn btn-outline" href="#" onclick="show('documentation')">View Documentation</a>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+  <div class="sec-label">System Overview</div>
+  <div class="comp-grid">
+    <div class="comp-card c1">
+      <div class="comp-num">COMPONENT 01</div>
+      <div class="comp-title">White-Box Perturbation Analysis</div>
+      <div class="comp-desc">Gradient-based adversarial probing using FGSM and I-FGSM. Measures δ magnitude to detect Trojan-locked predictions.</div>
+    </div>
+    <div class="comp-card c2">
+      <div class="comp-num">COMPONENT 02</div>
+      <div class="comp-title">Black-Box Perturbation Analysis</div>
+      <div class="comp-desc">HopSkipJump-inspired boundary attack with binary search and finite-difference gradient estimation. Zero model access required.</div>
+    </div>
+    <div class="comp-card c3">
+      <div class="comp-num">COMPONENT 03</div>
+      <div class="comp-title">Distance-Based Feature Profiling</div>
+      <div class="comp-desc">Converts raw δ into a rich 22-feature vector — gradients, confidence scores, perturbation effects, and boundary distances.</div>
+    </div>
+    <div class="comp-card c4">
+      <div class="comp-num">COMPONENT 04</div>
+      <div class="comp-title">Behaviour Analyzer &amp; Outlier Detector</div>
+      <div class="comp-desc">Gaussian noise stability testing paired with Isolation Forest trained on clean CIFAR-10. Flags unnaturally stable predictions.</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+  <div class="sec-label">Detection Pipeline</div>
+  <div class="pipeline">
+    <div class="pipe-step">
+      <div class="pipe-label">Input</div>
+      <div class="pipe-name">Test Sample</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-label">C1 / C2</div>
+      <div class="pipe-name">Perturbation<br/>Analysis</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-label">C3</div>
+      <div class="pipe-name">22-Feature<br/>Extraction</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-label">C4</div>
+      <div class="pipe-name">Behaviour<br/>Profiling</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-label">Isoforest</div>
+      <div class="pipe-name">Anomaly<br/>Detection</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-label">Output</div>
+      <div class="pipe-name">Clean / Trojan<br/>Flag</div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════ ABSTRACT ══════════ -->
+<section id="abstract">
+  <div class="sec-label">Research Abstract</div>
+  <h2>Abstract</h2>
+
+  <div class="infobox">
+    <strong>Research Area:</strong> Adversarial Machine Learning · Backdoor / Trojan Attack Detection · Neural Network Security
+  </div>
+
+  <p>Deep neural networks (DNNs) have achieved remarkable success across vision, language, and decision-making tasks. However, this progress has exposed a critical vulnerability: <strong>Trojan (backdoor) attacks</strong>. An adversary can poison a model during training so that it performs normally on clean inputs, yet produces targeted misclassifications whenever a hidden trigger pattern is present — all while the model passes standard accuracy benchmarks.</p>
+
+  <p>Existing defences typically require retraining the model, white-box access to gradients, or knowledge of the trigger pattern — constraints that are rarely satisfied in real deployment. This research addresses the problem of <strong>post-deployment, black-box-compatible Trojan detection</strong> by constructing a modular, four-component analysis system.</p>
+
+  <div class="divider"></div>
+  <h3>Key Contributions</h3>
+  <div class="card">
+    <h4>① Dual-Mode Perturbation Probing</h4>
+    <p>The system performs both white-box (FGSM/IFGSM) and black-box (HopSkipJump-inspired) perturbation analysis. The core insight is that Trojan-infected inputs require a <em>larger</em> perturbation magnitude to flip the model's prediction because the hidden trigger "locks" the decision boundary.</p>
+  </div>
+  <div class="card">
+    <h4>② High-Dimensional Feature Enrichment</h4>
+    <p>Rather than using a single δ value, the system constructs a 22-dimensional feature vector covering gradient norms, confidence margins, boundary distances, and perturbation response profiles — making detection far more robust against evasion.</p>
+  </div>
+  <div class="card">
+    <h4>③ Behaviour-Based Anomaly Detection</h4>
+    <p>Gaussian noise is applied to each input and prediction stability is measured. Trojan inputs display <em>unnaturally high stability</em> under random perturbation. An Isolation Forest model trained only on clean CIFAR-10 data flags these anomalies without ever touching the target model's weights.</p>
+  </div>
+
+  <div class="divider"></div>
+  <h3>Research Scope &amp; Evaluation</h3>
+  <p>The system is evaluated on CIFAR-10 benchmark models infected with BadNets-style Trojan patches. Evaluation metrics include detection rate, false positive rate, and robustness to trigger diversity. The modular architecture ensures each component can be independently validated and replaced as the threat landscape evolves.</p>
+
+  <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:1rem;">
+    <span class="badge">Trojan Detection</span>
+    <span class="badge">Adversarial ML</span>
+    <span class="badge">FGSM / I-FGSM</span>
+    <span class="badge">HopSkipJump</span>
+    <span class="badge red">Isolation Forest</span>
+    <span class="badge red">CIFAR-10</span>
+    <span class="badge purple">Deep Learning Security</span>
+    <span class="badge purple">Backdoor Attacks</span>
+  </div>
+</section>
+
+<!-- ══════════ METHODOLOGY ══════════ -->
+<section id="methodology">
+  <div class="sec-label">Technical Methodology</div>
+  <h2>System Methodology</h2>
+  <p>The detection framework is composed of four tightly integrated components. Each component transforms the input representation into progressively richer signals that are ultimately consumed by an unsupervised outlier detector.</p>
+
+  <div class="divider"></div>
+
+  <!-- C1 -->
+  <div class="card">
+    <h4>Component 1 — White-Box Perturbation Analysis</h4>
+    <h3>Gradient-Based Adversarial Probing (FGSM &amp; I-FGSM)</h3>
+    <p>This component has internal access to the model's gradients. It applies <strong>Fast Gradient Sign Method (FGSM)</strong> and its iterative variant <strong>I-FGSM</strong> to compute the minimum adversarial perturbation δ required to flip the model's output class.</p>
+    <div class="infobox">
+      <strong>Core Insight:</strong> A Trojan-infected input has its prediction "locked" by the hidden trigger. This means the adversary must push the input further in gradient space before a class change occurs — resulting in a significantly larger δ compared to clean inputs. A high δ value is a strong Trojan signal.
+    </div>
+    <div class="terminal">
+      <span class="comment"># FGSM perturbation</span><br/>
+      δ = ε · sign(∇<sub>x</sub> J(θ, x, y))<br/>
+      x_adv = x + δ<br/>
+      <br/>
+      <span class="comment"># I-FGSM iterative refinement</span><br/>
+      x₀ = x<br/>
+      x_{t+1} = clip(x_t + α · sign(∇J), x-ε, x+ε)
+    </div>
+    <p>The resulting δ magnitude forms the primary white-box detection signal passed downstream to Component 3.</p>
+  </div>
+
+  <!-- C2 -->
+  <div class="card">
+    <h4>Component 2 — Black-Box Perturbation Analysis</h4>
+    <h3>HopSkipJump-Inspired Boundary Attack</h3>
+    <p>Operating without any access to model internals, this component queries the model as an external user only. It implements a <strong>decision-based boundary attack</strong> inspired by the HopSkipJump algorithm [10].</p>
+    <div class="infobox">
+      The attack starts with a strongly misclassified image and performs binary search along the line segment connecting it to the original input — iteratively approaching the decision boundary. Finite-difference gradient estimation is used to refine the search direction.
+    </div>
+    <p>The minimum query budget needed to reach misclassification — the <strong>sensitivity score</strong> — serves as the black-box detection signal. Trojan inputs require more perturbation energy to dislodge, yielding a higher sensitivity score.</p>
+    <div class="terminal">
+      <span class="comment"># Binary search for decision boundary</span><br/>
+      while |x_high - x_low| &gt; threshold:<br/>
+      &nbsp;&nbsp;x_mid = (x_high + x_low) / 2<br/>
+      &nbsp;&nbsp;if f(x_mid) ≠ y_orig:<br/>
+      &nbsp;&nbsp;&nbsp;&nbsp;x_high = x_mid<br/>
+      &nbsp;&nbsp;else:<br/>
+      &nbsp;&nbsp;&nbsp;&nbsp;x_low = x_mid
+    </div>
+  </div>
+
+  <!-- C3 -->
+  <div class="card">
+    <h4>Component 3 — Distance-Based Feature Profiling</h4>
+    <h3>22-Dimensional Diagnostic Feature Vector</h3>
+    <p>A single δ value provides limited discriminative power. This component enriches the signal into a comprehensive <strong>22-feature diagnostic vector</strong> — analogous to a "blood panel" for the input sample.</p>
+    <div class="divider"></div>
+    <table>
+      <thead><tr><th>Feature Group</th><th>Features Included</th><th>Count</th></tr></thead>
+      <tbody>
+        <tr><td>Gradient Statistics</td><td>L1 norm, L2 norm, L∞ norm, mean, variance</td><td>5</td></tr>
+        <tr><td>Confidence Scores</td><td>Top-1 confidence, margin, entropy, softmax spread</td><td>4</td></tr>
+        <tr><td>Perturbation Effects</td><td>δ magnitude, step count, sign agreement, boundary distance</td><td>5</td></tr>
+        <tr><td>Boundary Distances</td><td>L2 boundary dist., cosine angle, projection norm</td><td>3</td></tr>
+        <tr><td>Cross-Component</td><td>White-box vs black-box δ ratio, hybrid sensitivity</td><td>2</td></tr>
+        <tr><td>Auxiliary</td><td>Prediction rank shift, class consistency score</td><td>2</td></tr>
+        <tr><td><strong>Total</strong></td><td></td><td><strong>22</strong></td></tr>
+      </tbody>
+    </table>
+    <p>A Trojan hiding across all 22 dimensions simultaneously would require extraordinary engineering — making this multi-dimensional approach substantially more evasion-resistant than single-signal methods.</p>
+  </div>
+
+  <!-- C4 -->
+  <div class="card red">
+    <h4>Component 4 — Behaviour Analyzer &amp; Outlier Detector</h4>
+    <h3>Gaussian Stability Testing + Isolation Forest</h3>
+    <p>This is the final detection stage. It builds a <strong>behaviour vector</strong> by applying Gaussian noise σ at multiple magnitudes and measuring prediction stability:</p>
+    <div class="terminal">
+      behaviour_vector = [<br/>
+      &nbsp;&nbsp;certified_radius,&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># radius under which prediction is stable</span><br/>
+      &nbsp;&nbsp;stability_flag,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># 1 if stable under standard σ</span><br/>
+      &nbsp;&nbsp;high_stability_flag&nbsp;<span class="comment"># 1 if stable under high-σ noise</span><br/>
+      ]
+    </div>
+    <div class="infobox red">
+      <strong>Key Observation:</strong> Trojan inputs are <em>unnaturally stable</em> under Gaussian noise — the trigger forces the model to maintain its (malicious) prediction even as significant noise is injected. Clean inputs show normal degradation in confidence as noise increases.
+    </div>
+    <p>The behaviour vector is concatenated with the 22-feature output from Component 3, forming a <strong>25-dimensional joint feature vector</strong>. This vector is scored by an <strong>Isolation Forest</strong> model trained exclusively on clean CIFAR-10 data. Trojan inputs score as statistical outliers — revealing themselves without any poisoned training data required.</p>
+  </div>
+</section>
+
+<!-- ══════════ IMPLEMENTATION ══════════ -->
+<section id="implementation">
+  <div class="sec-label">Technical Implementation</div>
+  <h2>Implementation Details</h2>
+
+  <div class="infobox">
+    <strong>Stack:</strong> Python 3.10 · PyTorch 2.x · scikit-learn · NumPy · CIFAR-10 · ResNet / VGG Target Models
+  </div>
+
+  <div class="divider"></div>
+  <h3>Project Structure</h3>
+  <div class="terminal">
+    trojan-detection/<br/>
+    ├── <span class="string">component1/</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># FGSM / I-FGSM white-box probing</span><br/>
+    │&nbsp;&nbsp;&nbsp;├── fgsm.py<br/>
+    │&nbsp;&nbsp;&nbsp;└── ifgsm.py<br/>
+    ├── <span class="string">component2/</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># HopSkipJump black-box boundary attack</span><br/>
+    │&nbsp;&nbsp;&nbsp;└── boundary_attack.py<br/>
+    ├── <span class="string">component3/</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># 22-feature vector extraction</span><br/>
+    │&nbsp;&nbsp;&nbsp;└── feature_profiler.py<br/>
+    ├── <span class="string">component4/</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># Gaussian stability + Isolation Forest</span><br/>
+    │&nbsp;&nbsp;&nbsp;├── behaviour_analyzer.py<br/>
+    │&nbsp;&nbsp;&nbsp;└── outlier_detector.py<br/>
+    ├── <span class="string">models/</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># Target model definitions &amp; loaders</span><br/>
+    ├── <span class="string">data/</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># CIFAR-10 clean &amp; Trojan sets</span><br/>
+    ├── <span class="string">evaluate.py</span>&nbsp;&nbsp;&nbsp;&nbsp;<span class="comment"># Full pipeline evaluation script</span><br/>
+    └── <span class="string">requirements.txt</span>
+  </div>
+
+  <div class="divider"></div>
+  <h3>Component 1 — White-Box Core</h3>
+  <div class="terminal">
+    <span class="comment"># fgsm.py — simplified core logic</span><br/>
+    def fgsm_attack(model, x, y, epsilon):<br/>
+    &nbsp;&nbsp;x.requires_grad = True<br/>
+    &nbsp;&nbsp;output = model(x)<br/>
+    &nbsp;&nbsp;loss = F.cross_entropy(output, y)<br/>
+    &nbsp;&nbsp;model.zero_grad()<br/>
+    &nbsp;&nbsp;loss.backward()<br/>
+    &nbsp;&nbsp;delta = epsilon * x.grad.sign()<br/>
+    &nbsp;&nbsp;<span class="comment"># delta magnitude → perturbation score</span><br/>
+    &nbsp;&nbsp;return delta.norm().item(), x + delta
+  </div>
+
+  <div class="divider"></div>
+  <h3>Component 4 — Behaviour Analyser &amp; Isolation Forest</h3>
+  <div class="terminal">
+    <span class="comment"># behaviour_analyzer.py</span><br/>
+    def analyse(model, x, sigma_levels=[0.1, 0.3, 0.5]):<br/>
+    &nbsp;&nbsp;votes = []<br/>
+    &nbsp;&nbsp;for sigma in sigma_levels:<br/>
+    &nbsp;&nbsp;&nbsp;&nbsp;noisy = x + torch.randn_like(x) * sigma<br/>
+    &nbsp;&nbsp;&nbsp;&nbsp;pred = model(noisy).argmax()<br/>
+    &nbsp;&nbsp;&nbsp;&nbsp;votes.append(pred)<br/>
+    &nbsp;&nbsp;stable = len(set(votes)) == 1<br/>
+    &nbsp;&nbsp;return {<br/>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="string">'certified_radius'</span>: compute_radius(votes),<br/>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="string">'stable'</span>: int(stable),<br/>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="string">'high_stable'</span>: int(stable and sigma_levels[-1] &gt;= 0.5)<br/>
+    &nbsp;&nbsp;}
+  </div>
+  <div class="terminal">
+    <span class="comment"># outlier_detector.py — train on clean data only</span><br/>
+    from sklearn.ensemble import IsolationForest<br/>
+    <br/>
+    clf = IsolationForest(contamination=0.05, random_state=42)<br/>
+    clf.fit(clean_feature_matrix)&nbsp;&nbsp;<span class="comment"># 25-dim clean vectors</span><br/>
+    scores = clf.decision_function(test_vectors)<br/>
+    <span class="comment"># negative scores → anomaly → Trojan flagged</span>
+  </div>
+
+  <div class="divider"></div>
+  <h3>Evaluation Metrics</h3>
+  <table>
+    <thead><tr><th>Metric</th><th>Definition</th><th>Target</th></tr></thead>
+    <tbody>
+      <tr><td>Detection Rate (DR)</td><td>% of Trojan inputs correctly flagged</td><td>&gt; 90%</td></tr>
+      <tr><td>False Positive Rate (FPR)</td><td>% of clean inputs incorrectly flagged</td><td>&lt; 5%</td></tr>
+      <tr><td>F1 Score</td><td>Harmonic mean of precision &amp; recall</td><td>&gt; 0.90</td></tr>
+      <tr><td>Query Efficiency</td><td>Avg. model queries per sample (C2)</td><td>&lt; 500</td></tr>
+      <tr><td>Isolation Score Δ</td><td>Mean score gap: Trojan vs Clean</td><td>Maximised</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ══════════ DOCUMENTATION ══════════ -->
+<section id="documentation">
+  <div class="sec-label">Project Documentation</div>
+  <h2>Documentation</h2>
+
+  <div class="divider"></div>
+  <h3>System Architecture</h3>
+  <p>The system operates as a sequential analysis pipeline. An input image passes through Component 1 and Component 2 in parallel to generate white-box and black-box perturbation signals. Component 3 then merges these signals into a 22-feature vector. Component 4 appends the behaviour vector (3 features) to yield the final 25-dimensional input to the Isolation Forest.</p>
+
+  <div class="infobox">
+    <strong>Non-invasive design:</strong> The system never modifies, fine-tunes, or retrains the target model. All analysis is performed at inference time through standard forward/backward passes and API queries.
+  </div>
+
+  <div class="divider"></div>
+  <h3>Threat Model</h3>
+  <div class="card">
+    <h4>Attacker Capabilities</h4>
+    <p>The attacker poisons a subset of training data with a trigger pattern (e.g., a pixel patch) and trains or submits the poisoned model. The trigger causes the model to output a target class whenever it is present. The attacker has no control over the deployed detection system.</p>
+  </div>
+  <div class="card red">
+    <h4>Defender Capabilities</h4>
+    <p>The defender has access to the deployed model for inference queries. The defender has access to a small set of clean data (CIFAR-10) for training the Isolation Forest. The defender does NOT need model weights, training data, or knowledge of the trigger.</p>
+  </div>
+
+  <div class="divider"></div>
+  <h3>Component API Reference</h3>
+  <table>
+    <thead><tr><th>Function</th><th>Module</th><th>Returns</th></tr></thead>
+    <tbody>
+      <tr><td>fgsm_attack(model, x, y, ε)</td><td>component1.fgsm</td><td>(δ_magnitude, x_adv)</td></tr>
+      <tr><td>ifgsm_attack(model, x, y, ε, steps)</td><td>component1.ifgsm</td><td>(δ_magnitude, x_adv)</td></tr>
+      <tr><td>boundary_attack(query_fn, x, y)</td><td>component2.boundary_attack</td><td>sensitivity_score</td></tr>
+      <tr><td>extract_features(wb_delta, bb_score, model, x)</td><td>component3.feature_profiler</td><td>np.ndarray [22]</td></tr>
+      <tr><td>analyse(model, x)</td><td>component4.behaviour_analyzer</td><td>dict (3 fields)</td></tr>
+      <tr><td>clf.predict(feature_vector)</td><td>component4.outlier_detector</td><td>-1 (anomaly) / 1 (normal)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="divider"></div>
+  <h3>Setup &amp; Usage</h3>
+  <div class="terminal">
+    <span class="prompt">$</span> git clone https://github.com/Tharaka225/FINAL_RESEARCH<br/>
+    <span class="prompt">$</span> pip install -r requirements.txt<br/>
+    <span class="prompt">$</span> python3 app.py<br/>
+
+  </div>
+</section>
+
+<!-- ══════════ REFERENCES ══════════ -->
+<section id="references">
+  <div class="sec-label">Academic References</div>
+  <h2>References</h2>
+  <p style="color:var(--text-dim);font-size:13px;margin-bottom:1.5rem;">All references cited within this research project.</p>
+
+  <div class="ref-item"><div class="ref-num">[1]</div><div class="ref-text">Y. LeCun, Y. Bengio, and G. Hinton, "Deep learning," <em>Nature</em>, vol. 521, no. 7553, pp. 436–444, 2015.</div></div>
+  <div class="ref-item"><div class="ref-num">[2]</div><div class="ref-text">I. Goodfellow, Y. Bengio, and A. Courville, <em>Deep Learning</em>. MIT Press, 2016.</div></div>
+  <div class="ref-item"><div class="ref-num">[3]</div><div class="ref-text">T. Gu, B. Dolan-Gavitt, and S. Garg, "BadNets: Identifying vulnerabilities in the machine learning model supply chain," in <em>Proc. IEEE S&amp;P Workshops</em>, 2017.</div></div>
+  <div class="ref-item"><div class="ref-num">[4]</div><div class="ref-text">A. Liu, X. Wang, S. Liu, C. Zhang, and D. Wang, "Neural Trojans," in <em>Proc. IEEE S&amp;P</em>, 2018.</div></div>
+  <div class="ref-item"><div class="ref-num">[5]</div><div class="ref-text">K. Ren, T. Qin, and D. Li, "Adversarial attacks and defenses in deep learning," <em>IEEE Transactions on Neural Networks and Learning Systems</em>, 2020.</div></div>
+  <div class="ref-item"><div class="ref-num">[6]</div><div class="ref-text">B. Tran, J. Li, and A. Madry, "Spectral signatures in backdoor attacks," in <em>NeurIPS</em>, 2018.</div></div>
+  <div class="ref-item"><div class="ref-num">[7]</div><div class="ref-text">Y. Gao, B. Chen, and L. Zhang, "Detecting backdoor attacks in deep neural networks," in <em>ICLR Workshop</em>, 2019.</div></div>
+  <div class="ref-item"><div class="ref-num">[8]</div><div class="ref-text">N. Carlini and D. Wagner, "Towards evaluating the robustness of neural networks," in <em>IEEE Symposium on Security and Privacy</em>, 2017.</div></div>
+  <div class="ref-item"><div class="ref-num">[9]</div><div class="ref-text">I. J. Goodfellow, J. Shlens, and C. Szegedy, "Explaining and harnessing adversarial examples," in <em>ICLR</em>, 2015.</div></div>
+  <div class="ref-item"><div class="ref-num">[10]</div><div class="ref-text">J. Chen, M. I. Jordan, and J. Z. Kolter, "HopSkipJumpAttack: A query-efficient decision-based attack," in <em>IEEE S&amp;P</em>, 2020.</div></div>
+  <div class="ref-item"><div class="ref-num">[11]</div><div class="ref-text">F. T. Liu, K. M. Ting, and Z. Zhou, "Isolation Forest," in <em>IEEE ICDM</em>, 2008.</div></div>
+</section>
+
+
+
+
+
+
+
+<!-- ══════════ CONTACT ══════════ -->
+<section id="contact">
+  <div class="sec-label">About &amp; Contact</div>
+  <h2>About the Team</h2>
+  <p>This research project is conducted as part of a final-year undergraduate research programme in Cyber Security. The system targets the growing threat of supply-chain attacks against deployed machine learning models.</p>
+
+  <div class="divider"></div>
+  <h3>Research Team</h3>
+  <div class="team-grid">
+    <div class="team-card">
+      <div class="team-name">D.M.T.V.Dissanayaka</div>
+      <div class="team-role">Undergradute. SLIIT</div>
+    </div>
+    <div class="team-card">
+      <div class="team-name">M.J.M. Fernando</div>
+      <div class="team-role">Undergraduate, SLIIT</div>
+    </div>
+    <div class="team-card">
+      <div class="team-name">Heshan Y.B.K</div>
+      <div class="team-role">Undergraduate, SLIIT</div>
+    </div>
+    <div class="team-card">
+      <div class="team-name">K.D.M. Morrison</div>
+      <div class="team-role">Undergraduate, SLIIT</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+  <h3>Supervisor</h3>
+  <div class="card" style="max-width:420px;">
+    <h4>Mr. Kanishka Yapa</h4>
+    <p style="color:var(--text-dim);font-size:13px;">Department of Computer Science &amp; Engineering<br/>Faculty of Computing</p>
+  </div>
+
+  <div class="divider"></div>
+  <h3>Get in Touch</h3>
+  <div class="contact-grid">
+    <div class="contact-card">
+      <div class="contact-icon">✉</div>
+      <div class="contact-label">Email</div>
+      <div class="contact-val">lkpschaya8000@gmail.com</div>
+    </div>
+    <div class="contact-card">
+      <div class="contact-icon">⬡</div>
+      <div class="contact-label">GitHub</div>
+      <div class="contact-val">github.com/Tharaka225/FINAL_RESEARCH</div>
+    </div>
+    <div class="contact-card">
+      <div class="contact-icon">🏫</div>
+      <div class="contact-label">Institution</div>
+      <div class="contact-val">Sri Lanka Institute of Information Technology</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+  <p style="font-family:var(--mono);font-size:11px;color:var(--text-dim);text-align:center;margin-top:1rem;">
+    © 2025 ML-Driven Trojan Detection Research Project · Final Year Research 
+  </p>
+</section>
+
+<script>
+  function show(id) {
+    // hide all sections
+    document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+    // deactivate all tabs
+    document.querySelectorAll('.nav-links a').forEach(a => a.classList.remove('active'));
+    // show target
+    document.getElementById(id).classList.add('active');
+    document.getElementById('tab-' + id).classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return false;
+  }
+</script>
+</body>
+</html>
